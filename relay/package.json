@@ -1,10 +1,13 @@
 {
   "name": "clop-capture-relay",
   "version": "0.1.0",
-  "description": "Relay server for Clop Capture browser extension",
+  "description": "Relay and local inbox for the Clop Capture browser extension (OpenClaw, Hermes, Claude Code / MCP)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "local": "node server.js --local",
+    "remote": "node server.js --remote",
+    "mcp": "node mcp-server.js",
     "add-key": "node manage-keys.js add",
     "remove-key": "node manage-keys.js remove",
     "list-keys": "node manage-keys.js list"
@@ -20,5 +23,10 @@
   },
   "engines": {
     "node": ">=20.0.0"
+  },
+  "bin": {
+    "clop-relay": "server.js",
+    "clop-inbox": "mcp-server.js",
+    "clop-keys": "manage-keys.js"
   }
 }

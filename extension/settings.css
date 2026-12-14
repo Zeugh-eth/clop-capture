@@ -58,7 +58,8 @@ body {
 
 .field input,
 .field textarea,
-.actions button {
+.actions button,
+.presets button {
   border-radius: 14px;
   border: 1px solid rgba(148, 163, 184, 0.18);
   background: rgba(2, 6, 23, 0.7);
@@ -83,7 +84,8 @@ body {
   margin-bottom: 18px;
 }
 
-.actions button {
+.actions button,
+.presets button {
   padding: 12px 14px;
   cursor: pointer;
 }
@@ -130,4 +132,17 @@ body {
   .settings-header {
     flex-direction: column;
   }
+}
+
+.presets {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.hint {
+  margin: 0 0 16px;
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.5;
 }

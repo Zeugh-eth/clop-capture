@@ -1,7 +1,7 @@
 {
   "name": "clop-capture",
   "version": "0.1.0",
-  "description": "Chrome extension and relay server for capturing web content to OpenClaw agents",
+  "description": "Chrome extension and relay for sending web captures to your own agent: OpenClaw, Hermes, Claude Code or any MCP client",
   "author": "Zeugh (https://github.com/Zeugh-eth)",
   "license": "MIT",
   "repository": {
@@ -22,8 +22,8 @@
     "ed25519"
   ],
   "scripts": {
-    "lint": "eslint \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"scripts/**/*.js\"",
-    "lint:fix": "eslint --fix \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"scripts/**/*.js\"",
+    "lint": "eslint \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"relay/destinations/**/*.js\" \"scripts/**/*.js\"",
+    "lint:fix": "eslint --fix \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"relay/destinations/**/*.js\" \"scripts/**/*.js\"",
     "format": "prettier --write \"**/*.{js,json,md}\" \"!relay/node_modules/**\" \"!relay/package-lock.json\" \"!node_modules/**\" \"!package-lock.json\"",
     "validate": "node scripts/validate-version.js && node scripts/check-shared-sync.js",
     "test": "node --test test/**/*.test.js",
@@ -33,7 +33,9 @@
     "precommit": "npm run lint && npm test && npm run validate",
     "relay:dev": "node relay/server.js",
     "package": "scripts/package-extension.sh",
-    "test:all": "npm test && npm run test:extension"
+    "test:all": "npm test && npm run test:extension",
+    "relay:local": "node relay/server.js --local",
+    "relay:mcp": "node relay/mcp-server.js"
   },
   "devDependencies": {
     "eslint": "^8.57.0",

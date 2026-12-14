@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Encrypted captures were rejected with 401.** The extension signs the encrypted envelope, but the relay verified the signature against the decrypted body. The relay now verifies the envelope as received, before decrypting.
+- **No more silent plaintext fallback.** If encryption fails, or a non-local relay offers no key, the extension refuses to send and says so.
+
+### Added
+
+- **Local mode**: `npm run local` runs the relay on 127.0.0.1 only (refuses other interfaces). Remote mode (`--remote`, or `mode: "remote"`) requires encryption.
+- **Pluggable destinations** (`relay/destinations/`): `openclaw` (unchanged behavior), `inbox` (alias `claude-code`, `mcp`), and `hermes` (Hermes webhook gateway, generic V2 HMAC). Several can be on at once; per-destination results in the response.
+- **`clop-inbox` MCP server** (`relay/mcp-server.js`): `list_captures`, `get_capture` (with screenshot image), `mark_done`, and `clop://` resources, for Claude Code, Codex, Hermes and any MCP client.
+- `CLOP_*` environment overrides, `CLOP_CONFIG`, `CLOP_DATA_DIR`, `CLOP_INBOX_DIR`.
+- Allowlist hot reload: `manage-keys.js add` works without restarting the relay.
+- Extension settings: "This computer" / "My server" presets.
+
+### Changed
+
+- Default config is local mode with the inbox destination. Old configs with top-level `openclaw*` fields keep working.
+- Screenshots are only served at `/captures/` when a push destination (OpenClaw, Hermes) needs links.
+
 ## [0.1.0] - 2026-03-20
 
 ### Added

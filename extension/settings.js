@@ -47,6 +47,21 @@
     }
   }
 
+  const LOCAL_RELAY_URL = 'http://127.0.0.1:3847'
+
+  document.getElementById('preset-local').addEventListener('click', function () {
+    relayInput.value = LOCAL_RELAY_URL
+    setStatus('', 'Local relay selected: Save, then Check Connection')
+  })
+
+  document.getElementById('preset-remote').addEventListener('click', function () {
+    if (!relayInput.value || relayInput.value === LOCAL_RELAY_URL) {
+      relayInput.value = 'https://'
+    }
+    relayInput.focus()
+    setStatus('', 'Enter your relay URL, then Save')
+  })
+
   document.getElementById('save-settings').addEventListener('click', async function () {
     await chrome.runtime.sendMessage({
       type: 'clop:set-relay-url',

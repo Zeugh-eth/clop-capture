@@ -4,18 +4,21 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
-const configPath = path.join(__dirname, 'config.json')
+const { resolveConfigPath } = require('./config')
+
+const configPath = resolveConfigPath()
 
 function loadConfig () {
   if (!fs.existsSync(configPath)) {
-    console.error('Missing config.json — copy config.example.json first.')
-    process.exit(1)
+    // First run: start from the example (local mode, inbox destination).
+    return JSON.parse(fs.readFileSync(path.join(__dirname, 'config.example.json'), 'utf8'))
   }
   return JSON.parse(fs.readFileSync(configPath, 'utf8'))
 }
 
 function saveConfig (config) {
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
+  fs.mkdirSync(path.dirname(configPath), { recursive: true })
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 })
 }
 
 const [,, action, ...args] = process.argv
@@ -35,6 +38,7 @@ case 'add': {
     config.allowedPublicKeys.push(key)
     saveConfig(config)
     console.log('✅ Key added. Total allowed keys:', config.allowedPublicKeys.length)
+    console.log('   A running relay picks this up on the next request; no restart needed.')
   }
   break
 }

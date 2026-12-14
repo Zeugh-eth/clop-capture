@@ -1,6 +1,7 @@
 'use strict'
 
-const { describe, it, after } = require('node:test')
+const { describe, it, after, afterEach } = require('node:test')
+const os = require('node:os')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -14,10 +15,10 @@ const { validPayloads } = require('../fixtures/payloads/samples')
 
 const rootDir = path.resolve(__dirname, '../..')
 const relayDir = path.join(rootDir, 'relay')
-const configPath = path.join(relayDir, 'config.json')
+// Each relay runs from a throwaway dir: config, keys and captures never touch relay/.
+let tmpDir = null
 
 let activeChild = null
-let priorConfig = null
 let activeChildOutput = ''
 
 async function getFreePort () {
@@ -75,12 +76,14 @@ async function waitForLogMatch (pattern) {
 }
 
 async function startRelay (config) {
-  priorConfig = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : null
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clop-e2e-'))
+  const configPath = path.join(tmpDir, 'config.json')
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2))
   activeChildOutput = ''
 
   activeChild = spawn(process.execPath, ['server.js'], {
     cwd: relayDir,
+    env: { ...process.env, CLOP_CONFIG: configPath, CLOP_DATA_DIR: tmpDir, CLOP_INBOX_DIR: path.join(tmpDir, 'inbox') },
     stdio: ['ignore', 'pipe', 'pipe']
   })
   activeChild.stdout.on('data', (chunk) => { activeChildOutput += chunk.toString() })
@@ -93,17 +96,18 @@ async function startRelay (config) {
 
 async function stopRelay () {
   if (activeChild) {
-    activeChild.kill('SIGTERM')
-    await new Promise(resolve => activeChild.once('exit', resolve))
+    const child = activeChild
     activeChild = null
+    if (child.exitCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve))
+      child.kill('SIGTERM')
+      await exited
+    }
   }
-  if (priorConfig === null) {
-    if (fs.existsSync(configPath)) fs.unlinkSync(configPath)
-  } else {
-    fs.writeFileSync(configPath, priorConfig)
+  if (tmpDir) {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+    tmpDir = null
   }
-  priorConfig = null
-  activeChildOutput = ''
 }
 
 function makeRelayConfig (gateway, overrides = {}) {
@@ -121,6 +125,10 @@ function makeRelayConfig (gateway, overrides = {}) {
     ...overrides
   }
 }
+
+afterEach(async () => {
+  await stopRelay()
+})
 
 after(async () => {
   await stopRelay()
@@ -150,7 +158,7 @@ describe('relay/server end-to-end HTTP flow', { concurrency: false }, () => {
     const messages = gateway.getMessages()
     assert.equal(messages.length, 1)
     assert.equal(messages[0].agentId, 'cta')
-    assert.ok(messages[0].message.includes('[Capture mode: text_url]'))
+    assert.ok(messages[0].message.includes('Mode: text_url'))
 
     await gateway.stop()
     await stopRelay()
@@ -289,7 +297,7 @@ describe('relay/server end-to-end HTTP flow', { concurrency: false }, () => {
     })
 
     assert.equal(response.status, 502)
-    await waitForLogMatch(/Failed to send to OpenClaw/)
+    await waitForLogMatch(/Failed to deliver to openclaw/)
 
     await gateway.stop()
     await stopRelay()

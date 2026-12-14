@@ -20,9 +20,15 @@
           </div>
         </header>
 
+        <div class="presets" role="group" aria-label="Where does the relay run?">
+          <button id="preset-local" type="button">This computer</button>
+          <button id="preset-remote" type="button">My server</button>
+        </div>
+        <p id="preset-hint" class="hint">Pick where your relay runs. <strong>This computer</strong> uses <code>http://127.0.0.1:3847</code> (run <code>npm run local</code> in <code>relay/</code>). <strong>My server</strong> uses your VPS over HTTPS.</p>
+
         <label class="field">
           <span>Relay URL</span>
-          <input id="relay-url" type="url" placeholder="https://your-relay.example.com">
+          <input id="relay-url" type="url" placeholder="http://127.0.0.1:3847 or https://your-vps.example.com">
         </label>
 
         <div class="actions">
@@ -34,6 +40,8 @@
           <span>Public Key</span>
           <textarea id="public-key" readonly></textarea>
         </label>
+
+        <p class="hint">Pair this browser: on the relay machine run <code>node manage-keys.js add &lt;public key&gt;</code> in <code>relay/</code>. The relay picks it up without a restart.</p>
 
         <div class="actions">
           <button id="copy-public-key" type="button">Copy Public Key</button>
