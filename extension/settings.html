@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clop Settings</title>
+    <link rel="stylesheet" href="settings.css">
+  </head>
+  <body>
+    <main class="settings-shell">
+      <section class="settings-card">
+        <header class="settings-header">
+          <div>
+            <p class="settings-kicker">Clop 🔧</p>
+            <h1>Relay + Identity</h1>
+          </div>
+          <div class="status-wrap">
+            <span id="connection-status" class="status-dot"></span>
+            <span id="connection-label">Unknown</span>
+          </div>
+        </header>
+
+        <label class="field">
+          <span>Relay URL</span>
+          <input id="relay-url" type="url" placeholder="https://your-relay.example.com">
+        </label>
+
+        <div class="actions">
+          <button id="save-settings" type="button">Save</button>
+          <button id="check-connection" type="button">Check Connection</button>
+        </div>
+
+        <label class="field">
+          <span>Public Key</span>
+          <textarea id="public-key" readonly></textarea>
+        </label>
+
+        <div class="actions">
+          <button id="copy-public-key" type="button">Copy Public Key</button>
+          <button id="regenerate-keypair" type="button">Regenerate Keypair</button>
+        </div>
+
+        <section class="shortcuts">
+          <h2>Keyboard Shortcuts</h2>
+          <ul>
+            <li><strong>Ctrl+Shift+1</strong> Selected Text</li>
+            <li><strong>Ctrl+Shift+2</strong> Screenshot</li>
+            <li><strong>Ctrl+Shift+3</strong> Page URL</li>
+            <li><strong>Ctrl+Shift+4</strong> Text + URL</li>
+            <li><strong>Ctrl+Shift+5</strong> Everything</li>
+          </ul>
+          <p>Customize shortcuts at <code>chrome://extensions/shortcuts</code>.</p>
+        </section>
+      </section>
+    </main>
+
+    <script src="lib/crypto.js"></script>
+    <script src="settings.js"></script>
+  </body>
+</html>

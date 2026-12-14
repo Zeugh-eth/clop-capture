@@ -1,0 +1,24 @@
+{
+  "name": "clop-capture-relay",
+  "version": "0.1.0",
+  "description": "Relay server for Clop Capture browser extension",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "add-key": "node manage-keys.js add",
+    "remove-key": "node manage-keys.js remove",
+    "list-keys": "node manage-keys.js list"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.0",
+    "@fastify/rate-limit": "^10.0.0",
+    "@fastify/static": "^9.0.0",
+    "@fastify/swagger": "^9.7.0",
+    "@fastify/swagger-ui": "^5.2.5",
+    "@noble/ed25519": "^2.1.0",
+    "fastify": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

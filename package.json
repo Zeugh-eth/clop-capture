@@ -1,0 +1,50 @@
+{
+  "name": "clop-capture",
+  "version": "0.1.0",
+  "description": "Chrome extension and relay server for capturing web content to OpenClaw agents",
+  "author": "Zeugh (https://github.com/Zeugh-eth)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Zeugh-eth/clop-capture.git"
+  },
+  "homepage": "https://github.com/Zeugh-eth/clop-capture#readme",
+  "bugs": {
+    "url": "https://github.com/Zeugh-eth/clop-capture/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "browser-extension",
+    "web-capture",
+    "screenshot",
+    "openclaw",
+    "ai-agent",
+    "ed25519"
+  ],
+  "scripts": {
+    "lint": "eslint \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"scripts/**/*.js\"",
+    "lint:fix": "eslint --fix \"extension/**/*.js\" \"relay/*.js\" \"relay/lib/**/*.js\" \"scripts/**/*.js\"",
+    "format": "prettier --write \"**/*.{js,json,md}\" \"!relay/node_modules/**\" \"!relay/package-lock.json\" \"!node_modules/**\" \"!package-lock.json\"",
+    "validate": "node scripts/validate-version.js && node scripts/check-shared-sync.js",
+    "test": "node --test test/**/*.test.js",
+    "test:relay": "node --test test/relay/*.test.js",
+    "test:extension": "node test/extension/puppeteer.test.js",
+    "test:e2e": "node --test test/relay/e2e.test.js",
+    "precommit": "npm run lint && npm test && npm run validate",
+    "relay:dev": "node relay/server.js",
+    "package": "scripts/package-extension.sh",
+    "test:all": "npm test && npm run test:extension"
+  },
+  "devDependencies": {
+    "eslint": "^8.57.0",
+    "eslint-config-standard": "^17.1.0",
+    "eslint-plugin-import": "^2.29.1",
+    "eslint-plugin-n": "^16.6.2",
+    "eslint-plugin-promise": "^6.1.1",
+    "prettier": "^3.2.5",
+    "puppeteer": "^24.39.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "Clop Capture",
+  "description": "Capture web content and send it to your OpenClaw agent. Right-click or use shortcuts to share text, screenshots, and URLs.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "122",
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "settings.html",
+  "commands": {
+    "clop-selected-text": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+1"
+      },
+      "description": "Send selected text to Clop"
+    },
+    "clop-screenshot": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+2"
+      },
+      "description": "Send screenshot to Clop"
+    },
+    "clop-text-url": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+4"
+      },
+      "description": "Send text + URL to Clop"
+    },
+    "clop-everything": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+5"
+      },
+      "description": "Send everything to Clop"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
