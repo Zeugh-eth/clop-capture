@@ -53,7 +53,7 @@ node manage-keys.js add <PASTE_PUBLIC_KEY>   # pair the browser (creates relay/c
 npm run local                                 # relay on 127.0.0.1:3847, destination: inbox
 ```
 
-Captures land in `~/.clop/inbox` (override with `CLOP_INBOX_DIR`). Connect the MCP server:
+Captures land in `~/.clop/inbox` and stay there until you delete them ([how to delete](SECURITY.md#deleting-captures)). Connect the MCP server:
 
 ```bash
 # Claude Code
@@ -66,6 +66,8 @@ args = ["/absolute/path/to/clop-capture/relay/mcp-server.js"]
 ```
 
 Then ask your agent: *"check my Clop inbox"*. Tools: `list_captures`, `get_capture` (returns the screenshot as an image), `mark_done`. Resources: `clop://inbox`, `clop://capture/<id>`. Claude Desktop, Cursor and other MCP clients use the same `command` + `args`.
+
+**Custom inbox folder:** set `dir` on the `inbox` destination in `relay/config.json`; the MCP server reads the same file. If the relay uses another config file (`CLOP_CONFIG` / `--config`) or `CLOP_INBOX_DIR` (must be an absolute path), the MCP client doesn't see that setting, so add `--config <file>` or `--dir <folder>` after `mcp-server.js` in the MCP command.
 
 ### A2. Local + Hermes
 
@@ -135,7 +137,7 @@ For **Claude Code / Codex with a VPS relay**, use the `inbox` destination on the
 
 ## Relay configuration
 
-Settings come from `relay/config.example.json` (defaults), then `relay/config.json` (or the file in `CLOP_CONFIG`), then `CLOP_*` environment variables.
+Settings come from `relay/config.example.json` (defaults), then `relay/config.json` (or the file in `CLOP_CONFIG`), then `CLOP_*` environment variables. Later sources win, including for destination settings, so you can keep credentials out of the file. An environment variable for a destination type that appears more than once in `destinations` is an error, because it would apply to all of them.
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -143,7 +145,7 @@ Settings come from `relay/config.example.json` (defaults), then `relay/config.js
 | `port` | 3847 | HTTP port |
 | `host` | by mode | Bind address |
 | `publicUrl` | — | Public base URL, used in screenshot links sent to OpenClaw/Hermes |
-| `allowedPublicKeys` | [] | Paired browser keys (SPKI base64). Re-read when the file changes; no restart needed. |
+| `allowedPublicKeys` | [] | Paired browser keys (SPKI base64). Read on every request; no restart needed. If the list is missing or the file is unreadable, all captures are rejected. |
 | `destinations` | `[{ "type": "inbox" }]` | Where captures go. One or more of the entries below. |
 | `requireEncryption` | `true` in remote | Reject plaintext captures |
 | `dataDir` | `relay/` | Relay key (`x25519-keys.json`) and public screenshots (`captures/`) |
@@ -154,7 +156,7 @@ Destinations:
 
 | `type` | Fields | Notes |
 |--------|--------|-------|
-| `inbox` (aliases `claude-code`, `mcp`) | `dir` (default `~/.clop/inbox`) | Read by `relay/mcp-server.js` |
+| `inbox` (aliases `claude-code`, `mcp`) | `dir` (default `~/.clop/inbox`; a relative path starts at the config file's folder) | Read by `relay/mcp-server.js` |
 | `openclaw` | `gateway`, `hookToken`, `agent` (required), `channel` (`"last"`), `to` | Same `/hooks/agent` call as before |
 | `hermes` | `url` (`http://127.0.0.1:8644`), `route` (`clop`), `secret` (required), `linkScreenshots` | Hermes webhook adapter |
 
@@ -162,7 +164,7 @@ Environment: `CLOP_MODE`, `CLOP_HOST`, `CLOP_PORT`, `CLOP_PUBLIC_URL`, `CLOP_CON
 
 The relay answers `200` when at least one destination accepted the capture, with per-destination results in `destinations`, and `502` naming each destination when all failed.
 
-**Older configs** with top-level `openclawGateway` / `openclawHookToken` / `openclawAgent` and no `destinations` still work: they become one `openclaw` destination, and a `host` of `0.0.0.0` means remote mode.
+**Older configs** with any top-level `openclawGateway` / `openclawHookToken` / `openclawAgent` / `deliveryChannel` and no `destinations` become one `openclaw` destination, with the old defaults for whatever they leave out. A `host` of `0.0.0.0` means remote mode. If an older config sets neither `host` nor `mode`, the relay refuses to start until you add one: `"mode": "remote"` for a server (listens on 0.0.0.0 as before, encryption required) or `"mode": "local"` for this computer only.
 
 ## Usage
 

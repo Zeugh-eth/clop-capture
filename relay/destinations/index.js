@@ -5,6 +5,7 @@
  *
  *   type                       adapter name used in config ("openclaw", ...)
  *   aliases?                   other accepted names
+ *   envVars?                   env vars that override this adapter's config
  *   resolveConfig(cfg, {env})  -> resolved config; throws on bad config
  *   deliver(capture, cfg, ctx) -> Promise<{ ok, message }>; throws on failure
  *   needsPublicCaptures?       bool or fn(cfg): relay must serve /captures/
@@ -37,12 +38,24 @@ function getAdapter (type) {
  * invalid, so a misconfigured relay fails at startup, not on first capture.
  */
 function buildDestinations (entries, { env = process.env } = {}) {
-  const seen = new Map()
-  return entries.map((entry) => {
+  const adapters = entries.map((entry) => {
     if (!entry || typeof entry.type !== 'string') {
       throw new Error('Each destination needs a "type"')
     }
-    const adapter = getAdapter(entry.type)
+    return getAdapter(entry.type)
+  })
+
+  // One env var can't say which of several same-type destinations it is for.
+  for (const adapter of new Set(adapters)) {
+    const set = (adapter.envVars || []).filter(name => env[name])
+    if (set.length > 0 && adapters.filter(a => a === adapter).length > 1) {
+      throw new Error(`${set.join(', ')} would override every "${adapter.type}" destination; unset it and configure each one in the config file`)
+    }
+  }
+
+  const seen = new Map()
+  return entries.map((entry, i) => {
+    const adapter = adapters[i]
     const cfg = adapter.resolveConfig(entry, { env })
     const count = (seen.get(adapter.type) || 0) + 1
     seen.set(adapter.type, count)

@@ -57,6 +57,7 @@ Node.js HTTP server using Fastify.
 module.exports = {
   type: 'name',
   aliases: [],                          // optional
+  envVars: [],                          // optional: env vars that override this adapter's config
   resolveConfig (cfg, { env }) {},      // -> resolved config; throw on bad config (checked at startup)
   async deliver (capture, cfg, ctx) {}, // -> { ok, message }; throw on failure
   needsPublicCaptures: false            // or fn(cfg): relay serves /captures/ for screenshot links

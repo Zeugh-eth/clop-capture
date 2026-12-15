@@ -139,6 +139,18 @@ async function main () {
     assert.strictEqual(value, 'https://test-relay.example.com')
   })
 
+  await test('encrypts a multi-megabyte payload in Chrome', async () => {
+    const length = await settingsPage.evaluate(async () => {
+      const { importRelayPublicKey, encryptPayload } = await import('/lib/encryption.js')
+      const pair = await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+      const key = await importRelayPublicKey(btoa(String.fromCharCode(...raw)))
+      const { ciphertext } = await encryptPayload({ screenshot: 'A'.repeat(3500000) }, key)
+      return atob(ciphertext).length
+    })
+    assert.ok(length > 3500000)
+  })
+
   // ═══════════════════════════════════════════
   // CONTENT SCRIPT TESTS (via regular page)
   // ═══════════════════════════════════════════

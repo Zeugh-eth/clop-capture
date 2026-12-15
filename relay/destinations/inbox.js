@@ -1,7 +1,7 @@
 'use strict'
 
 const { Inbox } = require('../lib/inbox')
-const { defaultInboxDir, expandHome } = require('../config')
+const { defaultInboxDir, expandHome, INBOX_TYPES } = require('../config')
 
 /**
  * Local inbox: writes each capture to a folder on disk. The clop-inbox MCP
@@ -12,10 +12,11 @@ const { defaultInboxDir, expandHome } = require('../config')
  */
 module.exports = {
   type: 'inbox',
-  aliases: ['claude-code', 'mcp'],
+  aliases: INBOX_TYPES.filter(t => t !== 'inbox'),
+  envVars: ['CLOP_INBOX_DIR'],
 
   resolveConfig (cfg, { env = process.env } = {}) {
-    return { dir: expandHome(cfg.dir) || defaultInboxDir(env) }
+    return { dir: (!env.CLOP_INBOX_DIR && expandHome(cfg.dir)) || defaultInboxDir(env) }
   },
 
   async deliver (capture, cfg) {
