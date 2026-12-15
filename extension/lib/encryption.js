@@ -2,6 +2,19 @@
 // Each request uses an ephemeral key for forward secrecy
 
 /**
+ * Base64-encode bytes in chunks. Spreading a whole screenshot into one
+ * String.fromCharCode call exceeds the engine's argument limit and throws.
+ */
+function bytesToBase64 (bytes) {
+  const chunkSize = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize))
+  }
+  return btoa(binary)
+}
+
+/**
  * Import the relay's X25519 public key from raw base64
  * @param {string} base64Key - Base64-encoded raw public key (32 bytes)
  * @returns {Promise<CryptoKey>}
@@ -63,8 +76,8 @@ export async function encryptPayload (payload, relayPublicKey) {
   const ephemeralPubRaw = await crypto.subtle.exportKey('raw', ephemeral.publicKey)
 
   return {
-    ephemeralPublicKey: btoa(String.fromCharCode(...new Uint8Array(ephemeralPubRaw))),
-    iv: btoa(String.fromCharCode(...iv)),
-    ciphertext: btoa(String.fromCharCode(...new Uint8Array(ciphertextBuffer)))
+    ephemeralPublicKey: bytesToBase64(new Uint8Array(ephemeralPubRaw)),
+    iv: bytesToBase64(iv),
+    ciphertext: bytesToBase64(new Uint8Array(ciphertextBuffer))
   }
 }

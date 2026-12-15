@@ -7,6 +7,9 @@ const path = require('node:path')
 const exampleConfigPath = path.join(__dirname, 'config.example.json')
 const defaultConfigPath = path.join(__dirname, 'config.json')
 
+const INBOX_TYPES = ['inbox', 'claude-code', 'mcp']
+const LEGACY_OPENCLAW_FIELDS = ['openclawGateway', 'openclawHookToken', 'openclawAgent', 'deliveryChannel']
+
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
 
 function isLoopbackHost (host) {
@@ -24,6 +27,39 @@ function defaultInboxDir (env = process.env) {
   return expandHome(env.CLOP_INBOX_DIR) || path.join(os.homedir(), '.clop', 'inbox')
 }
 
+function sameType (a, b) {
+  return a === b || (INBOX_TYPES.includes(a) && INBOX_TYPES.includes(b))
+}
+
+/** A relative inbox dir is relative to the config file, not to whoever reads it. */
+function resolveInboxDir (dir, configPath) {
+  return path.resolve(path.dirname(configPath), expandHome(dir))
+}
+
+/**
+ * Find the inbox the relay writes to, for readers such as the MCP server:
+ * CLOP_INBOX_DIR, then the inbox destination's `dir` in the relay config,
+ * then the default. Throws instead of guessing when that is ambiguous.
+ */
+function findInboxDir ({ env = process.env, configPath } = {}) {
+  if (env.CLOP_INBOX_DIR) return defaultInboxDir(env)
+
+  const explicit = configPath || env.CLOP_CONFIG
+  const file = explicit ? expandHome(explicit) : defaultConfigPath
+  if (!fs.existsSync(file)) {
+    if (explicit) throw new Error(`Relay config not found: ${file}`)
+    return defaultInboxDir(env)
+  }
+
+  const { destinations } = readJsonFile(file)
+  const inboxes = (Array.isArray(destinations) ? destinations : []).filter(d => d && INBOX_TYPES.includes(d.type))
+  const dirs = new Set(inboxes.map(d => d.dir ? resolveInboxDir(d.dir, file) : defaultInboxDir(env)))
+  if (dirs.size > 1) {
+    throw new Error(`The relay config has several inboxes; choose one with --dir: ${[...dirs].join(', ')}`)
+  }
+  return dirs.size === 1 ? [...dirs][0] : defaultInboxDir(env)
+}
+
 function readJsonFile (filePath) {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'))
@@ -36,6 +72,10 @@ function resolveConfigPath (env = process.env) {
   return expandHome(env.CLOP_CONFIG) || defaultConfigPath
 }
 
+function isLegacyConfig (user) {
+  return !user.destinations && LEGACY_OPENCLAW_FIELDS.some(field => user[field] !== undefined)
+}
+
 /**
  * Turn the legacy top-level OpenClaw fields into a destination entry.
  * Configs written before destinations existed keep working unchanged.
@@ -45,8 +85,8 @@ function legacyOpenclawDestination (cfg) {
     type: 'openclaw',
     gateway: cfg.openclawGateway,
     hookToken: cfg.openclawHookToken,
-    // Pre-destinations relays defaulted to 'cta'; keep that for old configs only.
-    agent: cfg.openclawAgent || 'cta',
+    // The old config.example.json supplied "main" when this was left out.
+    agent: cfg.openclawAgent || 'main',
     channel: cfg.deliveryChannel
   }
 }
@@ -67,18 +107,14 @@ function applyEnv (config, env) {
   if (env.CLOP_DESTINATIONS) {
     const types = env.CLOP_DESTINATIONS.split(',').map(s => s.trim()).filter(Boolean)
     const existing = Array.isArray(out.destinations) ? out.destinations : []
-    out.destinations = types.map(type => existing.find(d => d && d.type === type) || { type })
+    out.destinations = types.map(type => existing.find(d => d && sameType(d.type, type)) || { type })
   }
   return out
 }
 
-function normalizeConfig (config) {
+function normalizeConfig (config, configPath) {
   const out = { ...config }
 
-  if (!out.mode) {
-    // No explicit mode: a loopback bind means local, anything else means remote.
-    out.mode = isLoopbackHost(out.host || '127.0.0.1') ? 'local' : 'remote'
-  }
   if (!out.host) {
     out.host = out.mode === 'local' ? '127.0.0.1' : '0.0.0.0'
   }
@@ -90,9 +126,32 @@ function normalizeConfig (config) {
   out.dataDir = expandHome(out.dataDir) || __dirname
   out.destinations = (out.destinations || []).map(d => ({ ...d }))
   for (const d of out.destinations) {
-    if (d && typeof d.dir === 'string') d.dir = expandHome(d.dir)
+    if (typeof d.dir === 'string' && d.dir !== '') d.dir = resolveInboxDir(d.dir, configPath)
   }
   return out
+}
+
+/**
+ * Pick local or remote: explicit mode first, then the bind address. A config
+ * from before modes existed used to listen on 0.0.0.0 when it named no host.
+ * Neither choice is safe to make silently for it (local makes a VPS relay
+ * unreachable, remote exposes it), so ask.
+ */
+function resolveMode (user, env, defaultMode) {
+  const mode = env.CLOP_MODE || user.mode
+  if (mode) return mode
+  const host = env.CLOP_HOST || user.host
+  if (host) return isLoopbackHost(host) ? 'local' : 'remote'
+  if (isLegacyConfig(user)) {
+    throw new Error([
+      'This relay config is from before local/remote modes and sets neither "mode" nor "host".',
+      'It used to listen on 0.0.0.0; the default is now 127.0.0.1. Add one of these to the config file and restart:',
+      '  "mode": "remote"   relay on a server: listens on 0.0.0.0 as before, and requires encrypted captures (update the extension too)',
+      '  "mode": "local"    browser and relay on the same computer: listens on 127.0.0.1 only',
+      'You can also set CLOP_MODE or pass --remote / --local.'
+    ].join('\n'))
+  }
+  return defaultMode
 }
 
 function validateConfig (config) {
@@ -132,15 +191,14 @@ function loadConfig ({ env = process.env, configPath = resolveConfigPath(env), o
   }
 
   let merged = { ...defaults, ...user }
-  if (!user.destinations && user.openclawGateway) {
+  if (isLegacyConfig(user)) {
     merged.destinations = [legacyOpenclawDestination(user)]
   }
-  if (!user.mode && user.host && !isLoopbackHost(user.host)) {
-    merged.mode = 'remote'
-  }
+  merged.mode = resolveMode(user, env, defaults.mode)
 
-  merged = normalizeConfig(applyEnv(merged, env))
-  merged.configPath = configPath
+  merged = normalizeConfig(applyEnv(merged, env), configPath)
+  // No file to re-read the allowlist from when the config was passed in.
+  merged.configPath = overrides ? null : configPath
 
   const errors = validateConfig(merged)
   if (errors.length > 0) {
@@ -157,5 +215,7 @@ module.exports = {
   isLoopbackHost,
   expandHome,
   defaultInboxDir,
+  findInboxDir,
+  INBOX_TYPES,
   resolveConfigPath
 }

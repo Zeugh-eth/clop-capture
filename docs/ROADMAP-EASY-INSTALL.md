@@ -151,7 +151,7 @@ The generic webhook is the obvious second step. It is about 3 h and opens up eve
 - ✅ Destination: local inbox. Port: 3847, bound to `127.0.0.1` in local mode (not `0.0.0.0`).
 - ✅ (partly) No silent plaintext fallback; remote relays require encryption. Key pinning via pairing is still open.
 - Screenshots: stored in the inbox, deleted automatically after N days (default 7), and never served publicly in local mode.
-- ✅ Agent ID: no personal default (`cta`) for the new `destinations` config; the `openclaw` destination requires it. Old top-level configs keep `cta` for compatibility.
+- ✅ Agent ID: no personal default (`cta`) for the new `destinations` config; the `openclaw` destination requires it. Old top-level configs that leave it out get `main`, as the old example config supplied.
 - Shortcuts: keep the current ones, and link to `chrome://extensions/shortcuts` from setup, since Chrome drops shortcuts that conflict with others.
 
 ### Error messages (current → proposed)

@@ -87,25 +87,22 @@ const captureBodySchema = {
 }
 
 /**
- * Allowed keys come from the config file and are re-read when the file
- * changes, so `manage-keys.js add` takes effect without a restart.
+ * Allowed keys are read from the config file on every request, so adding or
+ * removing a key takes effect without a restart. Fails closed: if the file is
+ * gone, unreadable, or has no valid allowedPublicKeys array, nobody is allowed.
  */
-function makeAllowedKeysGetter (config) {
-  let cached = config.allowedPublicKeys || []
-  let lastStamp = ''
+function makeAllowedKeysGetter (config, log) {
+  const file = config.configPath
+  if (!file) return () => config.allowedPublicKeys || []
   return function getAllowedKeys () {
-    const file = config.configPath
-    if (!file) return cached
     try {
-      const st = fs.statSync(file)
-      const stamp = `${st.mtimeMs}:${st.size}`
-      if (stamp !== lastStamp) {
-        lastStamp = stamp
-        const fresh = JSON.parse(fs.readFileSync(file, 'utf8')).allowedPublicKeys
-        if (Array.isArray(fresh)) cached = fresh
-      }
-    } catch {}
-    return cached
+      const keys = JSON.parse(fs.readFileSync(file, 'utf8')).allowedPublicKeys
+      if (Array.isArray(keys)) return keys
+      log.warn('No allowedPublicKeys array in the relay config: rejecting all captures')
+    } catch (err) {
+      log.warn({ err: err.message }, 'Cannot read allowedPublicKeys from the relay config: rejecting all captures')
+    }
+    return []
   }
 }
 
@@ -118,13 +115,13 @@ function makeAllowedKeysGetter (config) {
  */
 async function buildApp ({ config = loadConfig(), env = process.env, logger = true } = {}) {
   const destinations = buildDestinations(config.destinations, { env })
-  const getAllowedKeys = makeAllowedKeysGetter(config)
   const rateLimitBuckets = new Map()
 
   const app = Fastify({
     logger,
     bodyLimit: 5 * 1024 * 1024 // 5MB for screenshots
   })
+  const getAllowedKeys = makeAllowedKeysGetter(config, app.log)
   app.decorate('clopConfig', config)
   app.decorate('clopDestinations', destinations)
 

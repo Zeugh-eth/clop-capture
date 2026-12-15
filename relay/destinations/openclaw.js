@@ -10,13 +10,14 @@ const { sendToAgent } = require('../openclaw-client')
  */
 module.exports = {
   type: 'openclaw',
+  envVars: ['CLOP_OPENCLAW_GATEWAY', 'CLOP_OPENCLAW_HOOK_TOKEN', 'CLOP_OPENCLAW_AGENT'],
   needsPublicCaptures: true,
 
   resolveConfig (cfg, { env = process.env } = {}) {
     const out = {
-      gateway: cfg.gateway || env.CLOP_OPENCLAW_GATEWAY || 'http://127.0.0.1:18789',
-      hookToken: cfg.hookToken || env.CLOP_OPENCLAW_HOOK_TOKEN,
-      agent: cfg.agent || env.CLOP_OPENCLAW_AGENT,
+      gateway: env.CLOP_OPENCLAW_GATEWAY || cfg.gateway || 'http://127.0.0.1:18789',
+      hookToken: env.CLOP_OPENCLAW_HOOK_TOKEN || cfg.hookToken,
+      agent: env.CLOP_OPENCLAW_AGENT || cfg.agent,
       channel: cfg.channel || 'last',
       to: cfg.to,
       timeoutMs: cfg.timeoutMs || 30000

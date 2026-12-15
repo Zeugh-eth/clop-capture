@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Encrypted captures were rejected with 401.** The extension signs the encrypted envelope, but the relay verified the signature against the decrypted body. The relay now verifies the envelope as received, before decrypting.
 - **No more silent plaintext fallback.** If encryption fails, or a non-local relay offers no key, the extension refuses to send and says so.
 
+- **Large screenshots failed to send.** Encrypting more than roughly 100 KB overflowed the engine's argument limit.
+- **Removing `allowedPublicKeys` now revokes access.** A missing or unreadable allowlist rejects every capture instead of keeping the previous list.
+- **Older OpenClaw configs** without a gateway URL go to OpenClaw again, not the inbox. Ones with neither `host` nor `mode` stop at startup with migration steps instead of silently moving to 127.0.0.1.
+- **The MCP server reads the inbox `dir` from the relay config** (or `--config` / `--dir`).
+- **`CLOP_OPENCLAW_*`, `CLOP_HERMES_*` and `CLOP_INBOX_DIR` override the config file**, as documented.
+- `SECURITY.md` now lists what the relay stores, for how long, and how to delete it.
+
 ### Added
 
 - **Local mode**: `npm run local` runs the relay on 127.0.0.1 only (refuses other interfaces). Remote mode (`--remote`, or `mode: "remote"`) requires encryption.

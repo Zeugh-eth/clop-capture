@@ -27,13 +27,14 @@ function sign (secret, timestamp, rawBody) {
 
 module.exports = {
   type: 'hermes',
+  envVars: ['CLOP_HERMES_URL', 'CLOP_HERMES_ROUTE', 'CLOP_HERMES_SECRET'],
   sign,
 
   resolveConfig (cfg, { env = process.env } = {}) {
     const out = {
-      url: (cfg.url || env.CLOP_HERMES_URL || 'http://127.0.0.1:8644').replace(/\/+$/, ''),
-      route: cfg.route || env.CLOP_HERMES_ROUTE || 'clop',
-      secret: cfg.secret || env.CLOP_HERMES_SECRET,
+      url: (env.CLOP_HERMES_URL || cfg.url || 'http://127.0.0.1:8644').replace(/\/+$/, ''),
+      route: env.CLOP_HERMES_ROUTE || cfg.route || 'clop',
+      secret: env.CLOP_HERMES_SECRET || cfg.secret,
       eventType: cfg.eventType || 'clop_capture',
       timeoutMs: cfg.timeoutMs || 30000,
       linkScreenshots: cfg.linkScreenshots !== false

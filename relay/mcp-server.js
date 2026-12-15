@@ -7,8 +7,10 @@
  *   Tools:      list_captures, get_capture, mark_done
  *   Resources:  clop://inbox, clop://capture/<id>
  *
- * It reads the same folder the relay's inbox destination writes to
- * ($CLOP_INBOX_DIR, default ~/.clop/inbox). No network access, no deps.
+ * It reads the folder the relay's inbox destination writes to: --dir, then
+ * $CLOP_INBOX_DIR, then the inbox `dir` in the relay config (--config,
+ * $CLOP_CONFIG, or relay/config.json), then ~/.clop/inbox.
+ * No network access, no deps.
  *
  *   claude mcp add clop-inbox -- node /path/to/clop-capture/relay/mcp-server.js
  */
@@ -16,7 +18,7 @@
 const readline = require('node:readline')
 const { Inbox } = require('./lib/inbox')
 const { formatAsText } = require('./lib/capture')
-const { defaultInboxDir, expandHome } = require('./config')
+const { findInboxDir, expandHome } = require('./config')
 
 const SERVER_INFO = { name: 'clop-inbox', version: '0.1.0' }
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
@@ -48,7 +50,7 @@ const TOOLS = [
   },
   {
     name: 'mark_done',
-    description: 'Mark a capture as handled so it no longer shows in list_captures.',
+    description: 'Mark a capture as handled so it no longer shows in list_captures. The files stay on disk until the user deletes them.',
     inputSchema: {
       type: 'object',
       required: ['id'],
@@ -211,7 +213,7 @@ function handleMessage (inbox, msg) {
 }
 
 function serve ({ input = process.stdin, output = process.stdout, dir } = {}) {
-  const inbox = new Inbox(dir || defaultInboxDir())
+  const inbox = new Inbox(dir || findInboxDir())
   const rl = readline.createInterface({ input, crlfDelay: Infinity })
   rl.on('line', (line) => {
     if (!line.trim()) return
@@ -234,7 +236,16 @@ function serve ({ input = process.stdin, output = process.stdout, dir } = {}) {
 module.exports = { handleMessage, serve, TOOLS }
 
 if (require.main === module) {
-  const idx = process.argv.indexOf('--dir')
-  const dir = idx > -1 ? expandHome(process.argv[idx + 1]) : undefined
-  serve({ dir })
+  const flag = (name) => {
+    const i = process.argv.indexOf(name)
+    if (i === -1) return undefined
+    if (!process.argv[i + 1]) throw new Error(`${name} needs a path`)
+    return expandHome(process.argv[i + 1])
+  }
+  try {
+    serve({ dir: flag('--dir') || findInboxDir({ configPath: flag('--config') }) })
+  } catch (err) {
+    console.error(`clop-inbox: ${err.message}`)
+    process.exit(1)
+  }
 }
