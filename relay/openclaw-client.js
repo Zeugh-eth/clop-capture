@@ -2,25 +2,12 @@
 
 const http = require('node:http')
 const https = require('node:https')
-const fs = require('node:fs')
 const path = require('node:path')
-const crypto = require('node:crypto')
+const { saveScreenshot } = require('./lib/screenshots')
 
 const CAPTURES_DIR = path.join(__dirname, 'captures')
 
-function saveScreenshot (base64Data) {
-  const id = crypto.randomUUID()
-  const filename = `${id}.jpg`
-  const filePath = path.join(CAPTURES_DIR, filename)
-
-  // Strip data URI prefix if present
-  const raw = base64Data.replace(/^data:image\/\w+;base64,/, '')
-  fs.writeFileSync(filePath, Buffer.from(raw, 'base64'))
-
-  return { filename, filePath }
-}
-
-function formatContent ({ mode, text, url, pageTitle, screenshot, prompt, relayPublicUrl }) {
+function formatContent ({ mode, text, url, pageTitle, screenshot, prompt, relayPublicUrl, capturesDir = CAPTURES_DIR }) {
   let content = '[capture:browser-extension]'
 
   if (url) {
@@ -40,7 +27,7 @@ function formatContent ({ mode, text, url, pageTitle, screenshot, prompt, relayP
   }
 
   if (screenshot) {
-    const { filename } = saveScreenshot(screenshot)
+    const filename = saveScreenshot(capturesDir, screenshot)
     const screenshotUrl = `${relayPublicUrl}/captures/${filename}`
     content += `\nScreenshot: ${screenshotUrl}`
   }
@@ -83,10 +70,11 @@ function sendToAgent (opts) {
     relayPublicUrl = '',
     channel = 'last',
     to,
+    capturesDir,
     timeoutMs = 30000
   } = opts
 
-  const content = formatContent({ mode, text, url, pageTitle, screenshot, prompt, relayPublicUrl })
+  const content = formatContent({ mode, text, url, pageTitle, screenshot, prompt, relayPublicUrl, capturesDir })
 
   const hookPayload = {
     message: content,
@@ -115,7 +103,7 @@ function sendToAgent (opts) {
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body),
-        'Authorization': `Bearer ${hookToken}`
+        Authorization: `Bearer ${hookToken}`
       }
     }, (res) => {
       let data = ''

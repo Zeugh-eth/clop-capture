@@ -1,26 +1,23 @@
 # Clop Capture
 
-A Chrome extension for capturing web content and sending it to your AI agent. Select text, grab screenshots, share URLs — your agent responds in your existing chat channel.
+A Chrome extension for capturing web content and sending it to your own AI agent. Select text, grab screenshots, share URLs, and hand them to **OpenClaw**, **Hermes Agent**, **Claude Code**, Codex, or any MCP client.
 
 ```
-┌──────────────────┐     HTTP      ┌─────────────────┐    localhost    ┌──────────────────┐
-│ Chrome Extension │ ───────────▶  │  Relay Server   │ ─────────────▶  │ OpenClaw Gateway │
-│   (your browser) │     :3847     │   (your VPS)    │     :18789      │   (your agent)   │
-└──────────────────┘               └─────────────────┘                 └────────┬─────────┘
-                                                                                │
-                                                                                ▼
-                                                                       ┌──────────────────┐
-                                                                       │ Telegram/Discord │
-                                                                       │  (your channel)  │
-                                                                       └──────────────────┘
+┌──────────────────┐   signed +    ┌─────────────────┐       ┌─ inbox ──▶ clop-inbox MCP ──▶ Claude Code / Codex / Hermes
+│ Chrome Extension │   encrypted   │   Clop relay    │ ──────┼─ openclaw ─▶ OpenClaw /hooks/agent
+│   (your browser) │ ───────────▶  │ local or on VPS │       └─ hermes ───▶ Hermes webhook (/webhooks/<route>)
+└──────────────────┘     :3847     └─────────────────┘
 ```
+
+The relay is the same code everywhere. Run it on **this computer** (binds to 127.0.0.1 only, no TLS, no open port) or on **your server** (VPS). It hands each capture to one or more **destinations**.
 
 ## Features
 
 - **5 capture modes**: Selected text, screenshot, page URL, text + URL, or everything
 - **Keyboard shortcuts**: Quick capture without right-clicking
 - **Prompt overlay**: Add context before sending ("summarize this", "translate to Spanish")
-- **Ed25519 authentication**: Cryptographically signed requests
+- **Ed25519 signatures + X25519/AES-256-GCM encryption** on every capture
+- **Pluggable destinations**: local inbox + MCP server, OpenClaw, Hermes. Turn on several at once.
 - **Rate limiting**: 30 requests/minute per key
 - **OpenAPI docs**: Self-documenting API at `/docs`
 
@@ -28,96 +25,144 @@ A Chrome extension for capturing web content and sending it to your AI agent. Se
 
 - **Node.js** ≥ 20.0.0
 - **Chrome** or Chromium-based browser
-- **OpenClaw** instance with hooks enabled (see [OpenClaw docs](https://docs.openclaw.ai))
+- One agent: Claude Code / Codex / any MCP client, [Hermes Agent](https://github.com/NousResearch/hermes-agent), or [OpenClaw](https://docs.openclaw.ai)
 
-## Installation
+## Pick your setup
 
-### 1. Relay Server (on your VPS)
+|                 | **Claude Code / Codex / MCP** | **Hermes Agent** | **OpenClaw** |
+|-----------------|-------------------------------|------------------|--------------|
+| **Local** (this computer) | [A1](#a1-local--claude-code-codex-or-any-mcp-client) inbox + `clop-inbox` MCP | [A2](#a2-local--hermes) MCP (pull) or webhook (push) | [A3](#a3-local--openclaw) `openclaw` destination |
+| **VPS** (your server) | inbox on the VPS, MCP server where the agent runs (same machine) | [B1](#b1-vps--hermes-or-openclaw) `hermes` destination | [B1](#b1-vps--hermes-or-openclaw) `openclaw` destination |
+
+Every setup has the same three steps: **run the relay**, **load the extension and pair it**, **connect your agent**.
+
+### Step 1: load the extension (all setups)
+
+1. Clone this repo: `git clone https://github.com/Zeugh-eth/clop-capture.git`
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, pick the `extension/` folder.
+3. Open the extension's **Settings** (right-click the icon → Options).
+4. Click **This computer** (fills `http://127.0.0.1:3847`) or **My server** (type `https://your-vps.example.com`), then **Save**.
+5. Click **Copy Public Key**. You pair this key with the relay below.
+
+### A1. Local + Claude Code, Codex, or any MCP client
+
+```bash
+cd clop-capture/relay
+npm install
+node manage-keys.js add <PASTE_PUBLIC_KEY>   # pair the browser (creates relay/config.json)
+npm run local                                 # relay on 127.0.0.1:3847, destination: inbox
+```
+
+Captures land in `~/.clop/inbox` (override with `CLOP_INBOX_DIR`). Connect the MCP server:
+
+```bash
+# Claude Code
+claude mcp add clop-inbox -- node /absolute/path/to/clop-capture/relay/mcp-server.js
+
+# Codex (~/.codex/config.toml)
+[mcp_servers.clop-inbox]
+command = "node"
+args = ["/absolute/path/to/clop-capture/relay/mcp-server.js"]
+```
+
+Then ask your agent: *"check my Clop inbox"*. Tools: `list_captures`, `get_capture` (returns the screenshot as an image), `mark_done`. Resources: `clop://inbox`, `clop://capture/<id>`. Claude Desktop, Cursor and other MCP clients use the same `command` + `args`.
+
+### A2. Local + Hermes
+
+**Pull (simplest):** run A1's relay, then add the MCP server to `~/.hermes/config.yaml` and run `/reload mcp` (or restart Hermes):
+
+```yaml
+mcp_servers:
+  clop-inbox:
+    command: "node"
+    args: ["/absolute/path/to/clop-capture/relay/mcp-server.js"]
+```
+
+**Push (Hermes reacts to each capture):** turn on the Hermes webhook gateway (`hermes gateway setup`, or `WEBHOOK_ENABLED=true` in `~/.hermes/.env`; default port 8644), create a route, and point the relay at it:
+
+```bash
+SECRET=$(openssl rand -hex 32); echo "$SECRET"
+hermes webhook subscribe clop --prompt "{text}" --description "Clop Capture" --secret "$SECRET"
+```
+
+`relay/config.json`:
+
+```json
+{
+  "allowedPublicKeys": ["<your key>"],
+  "destinations": [
+    { "type": "inbox" },
+    { "type": "hermes", "url": "http://127.0.0.1:8644", "route": "clop", "secret": "<the $SECRET above>" }
+  ]
+}
+```
+
+The relay signs each POST with Hermes' generic V2 scheme (`X-Webhook-Timestamp` + `X-Webhook-Signature-V2` = hex HMAC-SHA256 of `<timestamp>.<body>`). The body has `text` (the capture as plain text, used by `--prompt "{text}"`) plus `url`, `pageTitle`, `prompt`, `captureText`, `mode`, and `screenshotUrl` when the relay has a public URL. Add `--deliver telegram --deliver-chat-id <id>` to have Hermes answer in a chat.
+
+### A3. Local + OpenClaw
+
+Enable hooks in `openclaw.json` (`"hooks": { "enabled": true, "token": "<token>" }`), restart the gateway, then:
+
+```json
+{
+  "allowedPublicKeys": ["<your key>"],
+  "destinations": [
+    { "type": "openclaw", "gateway": "http://127.0.0.1:18789", "hookToken": "<token>", "agent": "main" }
+  ]
+}
+```
+
+`npm run local`. The agent answers in your last active channel (`"channel": "last"`, or set `telegram`, `discord`, ...).
+
+### B1. VPS + Hermes or OpenClaw
+
+On the VPS:
 
 ```bash
 git clone https://github.com/Zeugh-eth/clop-capture.git
-cd clop-capture/relay
-npm install
-cp config.example.json config.json
+cd clop-capture/relay && npm install
+cp examples/config.vps-openclaw.json config.json   # or examples/config.vps-hermes.json
+# edit config.json: hookToken/agent (OpenClaw) or secret/route (Hermes), and publicUrl
+node manage-keys.js add <PASTE_PUBLIC_KEY>
+npm run remote          # or: sudo cp clop-relay.service /etc/systemd/system/ && sudo systemctl enable --now clop-relay
 ```
 
-Edit `config.json`:
+Put it behind HTTPS (e.g. Caddy: `your-vps.example.com { reverse_proxy 127.0.0.1:3847 }`) and set `"publicUrl": "https://your-vps.example.com"`. If you expose port 3847 directly instead, open it (`sudo ufw allow 3847/tcp`, plus your cloud firewall). In the extension, click **My server** and enter the URL.
 
-```json
-{
-  "port": 3847,
-  "host": "0.0.0.0",
-  "allowedPublicKeys": [],
-  "openclawGateway": "http://127.0.0.1:18789",
-  "openclawHookToken": "YOUR_HOOK_TOKEN",
-  "openclawAgent": "YOUR_AGENT_ID"
-}
-```
+Remote mode **requires encryption**: the relay rejects plaintext captures, and the extension never falls back to plaintext for a non-local relay.
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `port` | number | 3847 | HTTP port for the relay |
-| `host` | string | "0.0.0.0" | Bind address |
-| `allowedPublicKeys` | string[] | [] | Authorized Ed25519 public keys (SPKI base64) |
-| `openclawGateway` | string | — | OpenClaw gateway URL (usually localhost) |
-| `openclawHookToken` | string | — | From `openclaw.json` → `hooks.token` |
-| `openclawAgent` | string | — | Target agent ID (e.g., "main", "cta") |
-| `deliveryChannel` | string | "last" | Response channel. "last" = most recent active channel. Or set explicitly: "telegram", "discord", etc. |
-| `rateLimitPerMinute` | number | 30 | Max requests per key per minute |
-| `maxBodySize` | string | "5mb" | Max request size (for screenshots) |
-| `timestampToleranceMs` | number | 60000 | Request timestamp tolerance |
-| `nonceWindowMs` | number | 300000 | Nonce replay window |
+For **Claude Code / Codex with a VPS relay**, use the `inbox` destination on the VPS and run your agent (with the MCP line from A1) on the VPS too, or keep the relay local (A1).
 
-**Enable OpenClaw hooks** (in your `openclaw.json`):
+## Relay configuration
 
-```json
-{
-  "hooks": {
-    "enabled": true,
-    "token": "YOUR_HOOK_TOKEN_HERE"
-  }
-}
-```
+Settings come from `relay/config.example.json` (defaults), then `relay/config.json` (or the file in `CLOP_CONFIG`), then `CLOP_*` environment variables.
 
-The `openclawHookToken` in the relay config must match this token.
+| Option | Default | Description |
+|--------|---------|-------------|
+| `mode` | `"local"` | `local`: binds to 127.0.0.1/localhost/::1 only (refuses anything else), plaintext allowed, signatures still checked. `remote`: binds `0.0.0.0` by default, encryption required. |
+| `port` | 3847 | HTTP port |
+| `host` | by mode | Bind address |
+| `publicUrl` | — | Public base URL, used in screenshot links sent to OpenClaw/Hermes |
+| `allowedPublicKeys` | [] | Paired browser keys (SPKI base64). Re-read when the file changes; no restart needed. |
+| `destinations` | `[{ "type": "inbox" }]` | Where captures go. One or more of the entries below. |
+| `requireEncryption` | `true` in remote | Reject plaintext captures |
+| `dataDir` | `relay/` | Relay key (`x25519-keys.json`) and public screenshots (`captures/`) |
+| `rateLimitPerMinute` | 30 | Per key |
+| `timestampToleranceMs` / `nonceWindowMs` | 60000 / 300000 | Replay protection |
 
-**Open the firewall** (if using UFW):
+Destinations:
 
-```bash
-sudo ufw allow 3847/tcp
-```
+| `type` | Fields | Notes |
+|--------|--------|-------|
+| `inbox` (aliases `claude-code`, `mcp`) | `dir` (default `~/.clop/inbox`) | Read by `relay/mcp-server.js` |
+| `openclaw` | `gateway`, `hookToken`, `agent` (required), `channel` (`"last"`), `to` | Same `/hooks/agent` call as before |
+| `hermes` | `url` (`http://127.0.0.1:8644`), `route` (`clop`), `secret` (required), `linkScreenshots` | Hermes webhook adapter |
 
-Start the server:
+Environment: `CLOP_MODE`, `CLOP_HOST`, `CLOP_PORT`, `CLOP_PUBLIC_URL`, `CLOP_CONFIG`, `CLOP_DATA_DIR`, `CLOP_INBOX_DIR`, `CLOP_DESTINATIONS` (e.g. `inbox,hermes`), `CLOP_OPENCLAW_GATEWAY`, `CLOP_OPENCLAW_HOOK_TOKEN`, `CLOP_OPENCLAW_AGENT`, `CLOP_HERMES_URL`, `CLOP_HERMES_ROUTE`, `CLOP_HERMES_SECRET`. CLI flags: `node server.js --local | --remote [--config <file>] [--port <n>] [--destinations inbox,openclaw]`.
 
-```bash
-node server.js
-```
+The relay answers `200` when at least one destination accepted the capture, with per-destination results in `destinations`, and `502` naming each destination when all failed.
 
-Or run as a systemd service:
-
-```bash
-sudo cp clop-relay.service /etc/systemd/system/
-sudo systemctl enable --now clop-relay
-```
-
-### 2. Chrome Extension (on your machine)
-
-1. Clone or download this repository
-2. Open `chrome://extensions`
-3. Enable **Developer mode** (top right)
-4. Click **Load unpacked** → select the `extension/` folder
-5. Click the Clop Capture icon → **Settings**
-6. Enter your relay URL: `http://YOUR_VPS_IP:3847`
-7. Copy your **Public Key**
-
-### 3. Register Your Key
-
-On your VPS:
-
-```bash
-cd clop-capture/relay
-node manage-keys.js add YOUR_PUBLIC_KEY_HERE
-```
+**Older configs** with top-level `openclawGateway` / `openclawHookToken` / `openclawAgent` and no `destinations` still work: they become one `openclaw` destination, and a `host` of `0.0.0.0` means remote mode.
 
 ## Usage
 
@@ -172,11 +217,12 @@ Every request is **encrypted** and **signed**:
 1. Extension fetches relay's X25519 public key on first connect
 2. Each request generates an **ephemeral X25519 keypair** (forward secrecy)
 3. Payload encrypted with **AES-256-GCM** via ECDH shared secret
-4. Ed25519 signature authenticates the encrypted envelope
-5. Relay decrypts with its private key, verifies signature
+4. Ed25519 signature authenticates the encrypted envelope, exactly as sent
+5. Relay verifies the signature over that envelope first, then decrypts
 6. Timestamps must be within 60 seconds; nonces prevent replay attacks
+7. No silent plaintext fallback: if encryption fails, the capture is not sent. Plaintext is only possible to a relay on this machine (loopback) that offers no key, and remote relays reject it.
 
-**End-to-end encrypted over plain HTTP**: Traffic between your browser and VPS is encrypted at the application layer using X25519 ECDH + AES-256-GCM. Network sniffers see only encrypted blobs. Each request uses a fresh ephemeral key, so even if the relay's key is compromised, past captures remain safe (forward secrecy).
+**Encrypted over plain HTTP**: Traffic between your browser and VPS is encrypted at the application layer using X25519 ECDH + AES-256-GCM. Network sniffers see only encrypted blobs. Each request uses a fresh ephemeral key on the browser side. The relay's X25519 key is still fetched on first use (trust on first use), so use HTTPS for a VPS relay until pairing pins the key (see the roadmap).
 
 ## Development
 
@@ -184,8 +230,11 @@ Every request is **encrypted** and **signed**:
 # Install dev dependencies
 npm install
 
-# Run relay in development
-npm run relay:dev
+# Run relay locally (127.0.0.1, inbox destination)
+npm run relay:local
+
+# Run the clop-inbox MCP server on stdio
+npm run relay:mcp
 
 # Run all tests
 npm test
@@ -203,11 +252,11 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for details.
 
 ### No toast notification appears
 
-1. Check relay is running: `curl http://YOUR_VPS:3847/api/health`
+1. Check relay is running: `curl http://127.0.0.1:3847/api/health` (or your VPS URL). The response lists the active destinations.
 2. Verify relay URL in extension settings
 3. Check browser console for errors (right-click extension icon → Inspect)
 
-### "Signature verification failed"
+### "Invalid signature" / "Public key not authorized"
 
 1. Ensure your public key is registered: `node manage-keys.js list`
 2. Check system clocks are synced (timestamps must be within 60s)
@@ -215,9 +264,17 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for details.
 
 ### "Connection refused"
 
-1. Check firewall allows port 3847: `sudo ufw allow 3847`
-2. Verify relay is bound to 0.0.0.0 (not just localhost)
-3. Test from VPS: `curl http://localhost:3847/api/health`
+1. Local: start the relay with `npm run local` in `relay/`.
+2. VPS: check the firewall allows port 3847 (`sudo ufw allow 3847`) or your HTTPS proxy, and that `mode` is `remote` (local mode only listens on 127.0.0.1).
+3. Test from the relay machine: `curl http://localhost:3847/api/health`
+
+### "Can't encrypt for this relay" / "Encryption required"
+
+The extension couldn't get or use the relay's encryption key, so it did not send the capture. Check the relay URL and that `/api/public-key` answers. If the relay's key was regenerated, try again; the extension drops the stale key.
+
+### "Failed to deliver: openclaw: ..." / "hermes: ..."
+
+The relay is fine but that destination refused the capture. For OpenClaw check `hookToken` and `agent`; for Hermes check the route name, `secret`, and that the webhook gateway is running (`curl http://127.0.0.1:8644/health`).
 
 ## Ecosystem Integration
 

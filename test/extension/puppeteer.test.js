@@ -14,11 +14,17 @@ async function main () {
 
   // Get service worker
   const workerTarget = await browser.waitForTarget(
-    target => target.type() === 'service_worker',
+    target => target.type() === 'service_worker' && target.url().startsWith('chrome-extension://') && target.url().endsWith('/background.js'),
     { timeout: 10000 }
   )
   const worker = await workerTarget.worker()
-  const extId = await worker.evaluate(() => chrome.runtime.id)
+  // The worker target can appear before chrome.* is bound; wait for it.
+  let extId
+  for (let i = 0; i < 50 && !extId; i++) {
+    extId = await worker.evaluate(() => (self.chrome && chrome.runtime && chrome.runtime.id) || null)
+    if (!extId) await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  if (!extId) throw new Error('Extension service worker never exposed chrome.runtime')
   console.log('Extension loaded:', extId)
 
   let passed = 0
@@ -64,8 +70,9 @@ async function main () {
     assert.strictEqual(r, 'testValue42')
   })
 
-  await test('context menus were created (createMenus exists)', async () => {
-    const r = await worker.evaluate(() => typeof createMenus === 'function')
+  // background.js is an ES module, so createMenus is not a global; check the API it uses.
+  await test('context menus API available', async () => {
+    const r = await worker.evaluate(() => typeof chrome.contextMenus.create === 'function')
     assert.strictEqual(r, true)
   })
 

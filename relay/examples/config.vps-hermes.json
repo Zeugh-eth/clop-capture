@@ -1,0 +1,15 @@
+{
+  "mode": "remote",
+  "port": 3847,
+  "host": "0.0.0.0",
+  "publicUrl": "https://your-vps.example.com",
+  "allowedPublicKeys": [],
+  "destinations": [
+    {
+      "type": "hermes",
+      "url": "http://127.0.0.1:8644",
+      "route": "clop",
+      "secret": "YOUR_WEBHOOK_SECRET_HERE"
+    }
+  ]
+}

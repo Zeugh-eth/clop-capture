@@ -2,7 +2,9 @@
 
 **Goal:** anyone can add Clop Capture to their browser in a few minutes and send captures to their own agent: Hermes Agent, OpenClaw, Grok, Claude (Claude Code, Claude Desktop or the API), Codex, or anything else.
 
-This is a map, not a spec. Nothing here is implemented yet. Effort estimates are rough working hours for one developer who already knows the codebase.
+This is a map, not a spec. Effort estimates are rough working hours for one developer who already knows the codebase.
+
+**Status (2026-12):** items 1–3 of the ranked to-do (§6) are done: the encryption signature fix, the destination interface (OpenClaw, inbox, Hermes), and the local inbox + `clop-inbox` MCP server with a localhost relay mode. Items marked ✅ below are implemented; everything else is still open.
 
 ---
 
@@ -29,8 +31,8 @@ The current path assumes the user already runs OpenClaw on a VPS and is comforta
 
 These are not part of the install flow, but users will hit them. They should be fixed before or with the first public release.
 
-- **Encrypted requests probably fail signature checks.** The extension signs the encrypted envelope (`sendBody` in `extension/lib/api.js`). The relay decrypts first and then checks the signature against the *decrypted* body (`relay/server.js`, `/api/chat`). The hashes won't match, so every encrypted capture should come back 401. The relay tests only exercise plaintext bodies and `decryptPayload` on its own, so the test suite misses this. Confirm with an end-to-end test and fix it: verify against the envelope that was signed, or sign the plaintext.
-- **Silent plaintext fallback.** If encryption throws, or `/api/public-key` isn't reachable, the extension sends plaintext without telling the user.
+- ✅ **Done.** **Encrypted requests probably fail signature checks.** The extension signs the encrypted envelope (`sendBody` in `extension/lib/api.js`). The relay decrypts first and then checks the signature against the *decrypted* body (`relay/server.js`, `/api/chat`). The hashes won't match, so every encrypted capture should come back 401. The relay tests only exercise plaintext bodies and `decryptPayload` on its own, so the test suite misses this. Confirm with an end-to-end test and fix it: verify against the envelope that was signed, or sign the plaintext.
+- ✅ **Done.** **Silent plaintext fallback.** If encryption throws, or `/api/public-key` isn't reachable, the extension sends plaintext without telling the user.
 - **Trust-on-first-use relay key over HTTP.** The relay's X25519 key is fetched over plain HTTP on first use. An attacker on the network can swap in their own key. Pairing (§5) should pin it.
 - **Screenshots are public and never deleted.** `/captures/<uuid>.jpg` is served with no auth, and old files are never cleaned up. The UUID is the only protection, and the URL is pasted into chat channels.
 - **`minimum_chrome_version: 122`** is probably too low for Ed25519 and X25519 in WebCrypto without a flag. Check this against Chrome's release notes and raise the version if needed.
@@ -67,7 +69,9 @@ MV3 works, but `background.service_worker` doesn't. Add `background.scripts` for
 
 ### Design
 
-Today `relay/openclaw-client.js` is hard-wired into `/api/chat`. Replace it with a small interface:
+✅ **Implemented** in `relay/destinations/` (OpenClaw, inbox, Hermes). What shipped differs slightly from the sketch below: adapters export `resolveConfig(cfg, { env })` instead of `validateConfig`, the MCP tool is `mark_done` rather than `ack_capture`, and the inbox is one JSON file per capture (no SQLite). It runs as `node relay/mcp-server.js`; `npx clop-capture mcp` needs an npm publish (not done). Hermes push uses its webhook adapter (`/webhooks/<route>`, generic V2 HMAC); Hermes pull uses the MCP server. See `docs/ARCHITECTURE.md`.
+
+Before this change `relay/openclaw-client.js` was hard-wired into `/api/chat`. Replace it with a small interface:
 
 ```js
 // relay/destinations/<name>.js
@@ -116,7 +120,7 @@ The generic webhook is the obvious second step. It is about 3 h and opens up eve
 
 | Option | User effort | Notes |
 |--------|-------------|-------|
-| **No relay (local mode)** | `npx clop-capture` or MCP auto-start | Best default. Localhost only, nothing exposed. Local relay plus local inbox. |
+| ✅ **Local mode** (partly) | `npm run local` in `relay/`; `npx` needs an npm publish, MCP auto-start not done | Best default. Localhost only, nothing exposed. Local relay plus local inbox. |
 | **One-command Docker** | `docker run -p 3847:3847 -v clop:/data ghcr.io/zeugh-eth/clop-capture` | Needs a Dockerfile, a GHCR publish workflow, env-var config (`CLOP_DESTINATIONS`, etc.), and state in `/data` (keys, allowlist, inbox). Ship a `compose.yml` with Caddy for automatic HTTPS on a domain. About 4–5 h. |
 | Fly.io / Railway | Click to deploy plus a volume | Uses the same Docker image. Mostly a `fly.toml` and a template. About 2 h each once Docker exists. Good for people without a VPS. |
 | Cloudflare Workers | Click to deploy | Needs a rewrite: no Fastify, no file system, so storage moves to KV or R2. WebCrypto Ed25519 and X25519 are available there. About 12–16 h. Nice in the long run (free, HTTPS, global), but it means maintaining two runtimes. |
@@ -144,10 +148,10 @@ The generic webhook is the obvious second step. It is about 3 h and opens up eve
 
 ### Defaults
 
-- Destination: local inbox. Port: 3847, bound to `127.0.0.1` in local mode (not `0.0.0.0`).
-- Encryption is required once paired, with no silent plaintext fallback.
+- ✅ Destination: local inbox. Port: 3847, bound to `127.0.0.1` in local mode (not `0.0.0.0`).
+- ✅ (partly) No silent plaintext fallback; remote relays require encryption. Key pinning via pairing is still open.
 - Screenshots: stored in the inbox, deleted automatically after N days (default 7), and never served publicly in local mode.
-- Agent ID: no personal default (`cta`). The OpenClaw destination requires it explicitly.
+- ✅ Agent ID: no personal default (`cta`) for the new `destinations` config; the `openclaw` destination requires it. Old top-level configs keep `cta` for compatibility.
 - Shortcuts: keep the current ones, and link to `chrome://extensions/shortcuts` from setup, since Chrome drops shortcuts that conflict with others.
 
 ### Error messages (current → proposed)
@@ -169,9 +173,9 @@ The generic webhook is the obvious second step. It is about 3 h and opens up eve
 
 | # | Item | Effort |
 |---|------|--------|
-| 1 | **Fix the encrypted-request signature mismatch** and the silent plaintext fallback. Add an end-to-end test with encryption on. | 2–3 h |
-| 2 | **Destination interface** (`relay/destinations/`). Move OpenClaw behind it, and add a list of destinations to the config. | 3–4 h |
-| 3 | **Local inbox + `clop-inbox` MCP server** (list, get, ack, image content), runnable as `npx clop-capture mcp`, with a localhost relay mode. | 8–10 h |
+| 1 | ✅ **Fix the encrypted-request signature mismatch** and the silent plaintext fallback. Add an end-to-end test with encryption on. | 2–3 h |
+| 2 | ✅ **Destination interface** (`relay/destinations/`). Move OpenClaw behind it, and add a list of destinations to the config. | 3–4 h |
+| 3 | ✅ **Local inbox + `clop-inbox` MCP server** (list, get, ack, image content), runnable as `npx clop-capture mcp`, with a localhost relay mode. | 8–10 h |
 | 4 | **Onboarding: welcome tab + pairing code** (`/api/pair`, allowlist hot-reload, relay key pinning, clear error messages). | 6–8 h |
 | 5 | **Chrome Web Store readiness**: trim permissions (`activeTab` + `scripting` + optional host permissions), privacy policy, listing art, version-stamped packaging plus release workflow, then submit Chrome and Edge. | 8–10 h |
 

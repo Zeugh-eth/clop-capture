@@ -23,6 +23,22 @@ function normalizeRelayUrl (relayUrl) {
   return parsedUrl.toString().replace(/\/$/, '')
 }
 
+export const DEFAULT_LOCAL_RELAY_URL = 'http://127.0.0.1:3847'
+
+const LOOPBACK_HOSTNAMES = ['127.0.0.1', 'localhost', '[::1]']
+
+/**
+ * True when the relay runs on this machine. Only then may a capture go out
+ * unencrypted (and only if the relay doesn't offer an encryption key).
+ */
+export function isLoopbackRelay (relayUrl) {
+  try {
+    return LOOPBACK_HOSTNAMES.includes(new URL(normalizeRelayUrl(relayUrl)).hostname)
+  } catch (error) {
+    return false
+  }
+}
+
 export function isRelayUrlValid (relayUrl) {
   try {
     normalizeRelayUrl(relayUrl)
@@ -57,6 +73,10 @@ export async function fetchRelayEncryptionKey (relayUrl) {
   return data.publicKey || null
 }
 
+async function clearRelayEncryptionKey () {
+  await chrome.storage.local.remove(['clopRelayEncryptionKey', 'clopRelayEncryptionKeyUrl'])
+}
+
 async function getRelayEncryptionKey () {
   const stored = await chrome.storage.local.get(['clopRelayEncryptionKey', 'clopRelayEncryptionKeyUrl'])
   const relayUrl = await getRelayUrl()
@@ -66,7 +86,12 @@ async function getRelayEncryptionKey () {
     return stored.clopRelayEncryptionKey
   }
 
-  const key = await fetchRelayEncryptionKey(relayUrl)
+  let key = null
+  try {
+    key = await fetchRelayEncryptionKey(relayUrl)
+  } catch (error) {
+    key = null
+  }
   if (key) {
     await chrome.storage.local.set({
       clopRelayEncryptionKey: key,
@@ -105,7 +130,9 @@ export async function sendChat (payload) {
     body.conversationId = payload.conversationId
   }
 
-  // Encrypt payload if relay supports it
+  // Always encrypt when the relay offers a key. There is no silent plaintext
+  // fallback: if encryption fails the capture is not sent. A relay that
+  // offers no key is only accepted on this machine (loopback).
   let sendBody = body
   const encryptionKey = await getRelayEncryptionKey()
   if (encryptionKey) {
@@ -114,9 +141,11 @@ export async function sendChat (payload) {
       const encrypted = await encryptPayload(body, relayPubKey)
       sendBody = { encrypted: true, ...encrypted }
     } catch (err) {
-      console.warn('Encryption failed, sending plaintext:', err.message)
-      // Fall back to plaintext
+      await clearRelayEncryptionKey()
+      throw new Error(`Can't encrypt for this relay (${err.message}). Capture not sent.`)
     }
+  } else if (!isLoopbackRelay(relayUrl)) {
+    throw new Error(`Can't get the relay's encryption key from ${relayUrl}. Capture not sent.`)
   }
 
   const auth = await signBody(sendBody)
@@ -137,6 +166,10 @@ export async function sendChat (payload) {
   })
 
   if (!response.ok) {
+    if (response.status === 400 && /^Decryption failed/.test(data.error || '')) {
+      // Relay key probably rotated: drop the cached key so the next try refetches.
+      await clearRelayEncryptionKey()
+    }
     throw new Error(data.error || data.detail || 'Relay request failed')
   }
 

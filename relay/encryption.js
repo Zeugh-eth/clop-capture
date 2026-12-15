@@ -10,9 +10,9 @@ const KEYS_PATH = path.join(__dirname, 'x25519-keys.json')
  * Get or generate the relay's X25519 keypair
  * Keys are stored in x25519-keys.json (gitignored)
  */
-function getRelayKeys () {
-  if (fs.existsSync(KEYS_PATH)) {
-    const stored = JSON.parse(fs.readFileSync(KEYS_PATH, 'utf8'))
+function getRelayKeys (keysPath = KEYS_PATH) {
+  if (fs.existsSync(keysPath)) {
+    const stored = JSON.parse(fs.readFileSync(keysPath, 'utf8'))
     return {
       privateKey: crypto.createPrivateKey({
         key: Buffer.from(stored.privateKey, 'base64'),
@@ -43,7 +43,8 @@ function getRelayKeys () {
     publicKeyRaw
   }
 
-  fs.writeFileSync(KEYS_PATH, JSON.stringify(stored, null, 2), { mode: 0o600 })
+  fs.mkdirSync(path.dirname(keysPath), { recursive: true })
+  fs.writeFileSync(keysPath, JSON.stringify(stored, null, 2), { mode: 0o600 })
   return {
     privateKey,
     publicKey,
