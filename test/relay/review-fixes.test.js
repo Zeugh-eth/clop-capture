@@ -214,6 +214,16 @@ describe('MCP server uses the relay inbox dir', () => {
     assert.match(both.stderr, /--dir/)
   })
 
+  it('still reads the configured inbox when CLOP_DESTINATIONS selects only webhooks', () => {
+    const id = seed(path.join(tmp, 'archive'))
+    const hermes = { type: 'hermes', secret: 's' }
+    const env = { CLOP_DESTINATIONS: 'hermes' }
+    const one = writeConfig({ destinations: [{ type: 'inbox', dir: path.join(tmp, 'archive') }, hermes] })
+    assert.match(runMcp({ CLOP_CONFIG: one, ...env }).stdout, new RegExp(id))
+    const two = writeConfig({ destinations: [{ type: 'inbox', dir: '/a' }, { type: 'inbox', dir: '/b' }, hermes] })
+    assert.equal(runMcp({ CLOP_CONFIG: two, ...env }).status, 1)
+  })
+
   it('both processes refuse a relative CLOP_INBOX_DIR', () => {
     const env = { CLOP_INBOX_DIR: 'captures' }
     assert.throws(() => buildDestinations([{ type: 'inbox' }], { env }), /CLOP_INBOX_DIR must be an absolute path/)

@@ -69,9 +69,11 @@ function findInboxDir ({ env = process.env, configPath } = {}) {
     return defaultInboxDir(env)
   }
 
-  let { destinations } = readJsonFile(file)
-  if (env.CLOP_DESTINATIONS) destinations = selectDestinations(destinations, env)
-  const inboxes = (Array.isArray(destinations) ? destinations : []).filter(d => d && INBOX_TYPES.includes(d.type))
+  const { destinations } = readJsonFile(file)
+  const onlyInboxes = (list) => (Array.isArray(list) ? list : []).filter(d => d && INBOX_TYPES.includes(d.type))
+  let inboxes = env.CLOP_DESTINATIONS ? onlyInboxes(selectDestinations(destinations, env)) : []
+  // With no inbox switched on, earlier captures are still in the configured one.
+  if (inboxes.length === 0) inboxes = onlyInboxes(destinations)
   const dirs = new Set(inboxes.map(d => d.dir ? resolveInboxDir(d.dir, file) : defaultInboxDir(env)))
   if (dirs.size > 1) {
     throw new Error(`The relay config has several inboxes; choose one with --dir: ${[...dirs].join(', ')}`)
