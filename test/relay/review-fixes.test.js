@@ -198,6 +198,30 @@ describe('MCP server uses the relay inbox dir', () => {
     assert.match(missing.stderr, /typo\.json/)
   })
 
+  it('CLOP_DESTINATIONS picks the same inbox in both processes, exact type before alias', () => {
+    const ids = { mcp: seed(path.join(tmp, 'archive')), inbox: seed(path.join(tmp, 'main')) }
+    const CLOP_CONFIG = writeConfig({
+      destinations: [{ type: 'mcp', dir: path.join(tmp, 'archive') }, { type: 'inbox', dir: path.join(tmp, 'main') }]
+    })
+    for (const [type, dir] of [['inbox', 'main'], ['mcp', 'archive']]) {
+      const env = { CLOP_DESTINATIONS: type }
+      const cfg = loadConfig({ env, configPath: CLOP_CONFIG })
+      assert.equal(buildDestinations(cfg.destinations, { env })[0].cfg.dir, path.join(tmp, dir), 'relay')
+      assert.match(runMcp({ CLOP_CONFIG, ...env }).stdout, new RegExp(ids[type]), 'MCP server')
+    }
+    const both = runMcp({ CLOP_CONFIG, CLOP_DESTINATIONS: 'inbox,mcp' })
+    assert.equal(both.status, 1)
+    assert.match(both.stderr, /--dir/)
+  })
+
+  it('both processes refuse a relative CLOP_INBOX_DIR', () => {
+    const env = { CLOP_INBOX_DIR: 'captures' }
+    assert.throws(() => buildDestinations([{ type: 'inbox' }], { env }), /CLOP_INBOX_DIR must be an absolute path/)
+    const mcp = runMcp(env)
+    assert.equal(mcp.status, 1)
+    assert.match(mcp.stderr, /CLOP_INBOX_DIR must be an absolute path/)
+  })
+
   it('uses the default inbox when the config names no dir', () => {
     const id = seed(path.join(tmp, '.clop', 'inbox'))
     assert.match(runMcp({ CLOP_CONFIG: writeConfig({ destinations: [{ type: 'inbox' }] }) }).stdout, new RegExp(id))

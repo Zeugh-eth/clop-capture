@@ -24,11 +24,29 @@ function expandHome (p) {
 }
 
 function defaultInboxDir (env = process.env) {
-  return expandHome(env.CLOP_INBOX_DIR) || path.join(os.homedir(), '.clop', 'inbox')
+  const dir = expandHome(env.CLOP_INBOX_DIR)
+  if (dir && !path.isAbsolute(dir)) {
+    // The relay and the MCP server run from different folders, so a relative
+    // path would point each of them at a different inbox.
+    throw new Error(`CLOP_INBOX_DIR must be an absolute path (got "${dir}")`)
+  }
+  return dir || path.join(os.homedir(), '.clop', 'inbox')
 }
 
 function sameType (a, b) {
   return a === b || (INBOX_TYPES.includes(a) && INBOX_TYPES.includes(b))
+}
+
+/**
+ * The destinations that are actually on: CLOP_DESTINATIONS picks entries from
+ * the config file by type (exact type first, then alias), or creates one with
+ * defaults. Only call this when CLOP_DESTINATIONS is set.
+ */
+function selectDestinations (destinations, env) {
+  const existing = Array.isArray(destinations) ? destinations : []
+  const types = env.CLOP_DESTINATIONS.split(',').map(s => s.trim()).filter(Boolean)
+  return types.map(type => existing.find(d => d && d.type === type) ||
+    existing.find(d => d && sameType(d.type, type)) || { type })
 }
 
 /** A relative inbox dir is relative to the config file, not to whoever reads it. */
@@ -51,7 +69,8 @@ function findInboxDir ({ env = process.env, configPath } = {}) {
     return defaultInboxDir(env)
   }
 
-  const { destinations } = readJsonFile(file)
+  let { destinations } = readJsonFile(file)
+  if (env.CLOP_DESTINATIONS) destinations = selectDestinations(destinations, env)
   const inboxes = (Array.isArray(destinations) ? destinations : []).filter(d => d && INBOX_TYPES.includes(d.type))
   const dirs = new Set(inboxes.map(d => d.dir ? resolveInboxDir(d.dir, file) : defaultInboxDir(env)))
   if (dirs.size > 1) {
@@ -104,11 +123,7 @@ function applyEnv (config, env) {
   if (env.CLOP_PUBLIC_URL) out.publicUrl = env.CLOP_PUBLIC_URL
   if (env.CLOP_DATA_DIR) out.dataDir = env.CLOP_DATA_DIR
 
-  if (env.CLOP_DESTINATIONS) {
-    const types = env.CLOP_DESTINATIONS.split(',').map(s => s.trim()).filter(Boolean)
-    const existing = Array.isArray(out.destinations) ? out.destinations : []
-    out.destinations = types.map(type => existing.find(d => d && sameType(d.type, type)) || { type })
-  }
+  if (env.CLOP_DESTINATIONS) out.destinations = selectDestinations(out.destinations, env)
   return out
 }
 

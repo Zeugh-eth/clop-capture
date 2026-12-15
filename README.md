@@ -67,7 +67,7 @@ args = ["/absolute/path/to/clop-capture/relay/mcp-server.js"]
 
 Then ask your agent: *"check my Clop inbox"*. Tools: `list_captures`, `get_capture` (returns the screenshot as an image), `mark_done`. Resources: `clop://inbox`, `clop://capture/<id>`. Claude Desktop, Cursor and other MCP clients use the same `command` + `args`.
 
-**Custom inbox folder:** set `dir` on the `inbox` destination in `relay/config.json`; the MCP server reads the same file. If the relay uses another config file (`CLOP_CONFIG` / `--config`) or `CLOP_INBOX_DIR`, the MCP client doesn't see that setting, so add `--config <file>` or `--dir <folder>` after `mcp-server.js` in the MCP command.
+**Custom inbox folder:** set `dir` on the `inbox` destination in `relay/config.json`; the MCP server reads the same file. If the relay uses another config file (`CLOP_CONFIG` / `--config`) or `CLOP_INBOX_DIR` (must be an absolute path), the MCP client doesn't see that setting, so add `--config <file>` or `--dir <folder>` after `mcp-server.js` in the MCP command.
 
 ### A2. Local + Hermes
 
